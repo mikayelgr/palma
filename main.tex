@@ -1,0 +1,1543 @@
+\documentclass[11pt,a4paper]{article}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage{doi}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric}
+\usepackage{bytefield}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+
+% Colors
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+% Listings style
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2
+}
+\lstset{style=mystyle}
+
+% Header/Footer
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{Protocol Specification v1.0}
+\lhead{PALMA}
+\rfoot{Page \thepage}
+
+% Title formatting
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+
+% Theorem environments
+\newtheorem{definition}{Definition}[section]
+\newtheorem{requirement}{Requirement}[section]
+
+% Custom commands
+\newcommand{\protocolname}{\textsc{PALMA}}
+\newcommand{\must}{\textbf{MUST}}
+\newcommand{\mustnot}{\textbf{MUST NOT}}
+\newcommand{\should}{\textbf{SHOULD}}
+\newcommand{\shouldnot}{\textbf{SHOULD NOT}}
+\newcommand{\may}{\textbf{MAY}}
+
+\begin{document}
+
+% Title Page
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    {\Huge\bfseries PALMA Protocol Specification\par}
+    \vspace{0.5cm}
+    {\Large Proxied Application-Layer Mutual Authentication\par}
+    \vspace{0.3cm}
+    {\Large Protocol Specification v1.0\par}
+    \vspace{2cm}
+    {\large Technical Specification Document\par}
+    \vspace{1cm}
+    {\large\itshape A certificate-free secure communication protocol providing\\non-expiring internet access for resource-constrained IoT devices\par}
+    \vfill
+    {\large Draft Specification\par}
+    {\large January 2026\par}
+    \vspace{1cm}
+    {\Large\bfseries Mikayel Grigoryan\par}
+    \vspace{1cm}
+    \begin{tabular}{ll}
+        \textbf{Status:} & Draft \\
+        \textbf{Version:} & 1.0 \\
+        \textbf{Author:} & Mikayel Grigoryan \\
+    \end{tabular}
+\end{titlepage}
+
+% Table of Contents
+\tableofcontents
+\newpage
+
+% Document History
+\section*{Document History}
+\addcontentsline{toc}{section}{Document History}
+
+\begin{tabular}{llll}
+    \toprule
+    \textbf{Version} & \textbf{Date} & \textbf{Author} & \textbf{Changes} \\
+    \midrule
+    1.0 & January 2026 & Mikayel Grigoryan & Initial specification \\
+    \bottomrule
+\end{tabular}
+
+\newpage
+
+%=============================================================================
+\section{Introduction}
+
+\section*{Preface: Scope of Experimental Exploration}
+\addcontentsline{toc}{section}{Preface: Scope of Experimental Exploration}
+
+This document specifies the \textbf{v1.0 Proof-of-Concept} implementation of the Proxied Application-Layer Mutual Authentication (PALMA) protocol. Readers and implementers must understand that this specification serves as an \textit{experimental framework} for researching alternative IoT security architectures, specifically those that prioritize operational longevity over the strict End-to-End Encryption (E2EE) models found in standards like OSCORE.
+
+This work investigates a specific hypothesis: \textit{Can the operational burden of certificate management on constrained IoT devices be mitigated by shifting cryptographic complexity to a high-trust proxy server?} To isolate and test this architectural model, this specification makes several deliberate trade-offs and simplifications which preclude its use in production environments without further hardening.
+
+\subsection*{Experimental Limitations and Design Choices}
+
+The following design decisions define the scope of this experiment and distinguish it from production-ready standards:
+
+\begin{itemize}
+    \item \textbf{The Proxy Trust Model (``God Mode''):} 
+    Unlike standard E2EE protocols (e.g., TLS 1.3, OSCORE), PALMA v1.0 relies on a \textit{trusted adaptation layer} architecture. The PALMA server possesses the capability to decrypt all device-to-server traffic. This is a deliberate architectural inversion designed to test if removing decryption complexity from the device significantly extends operational lifespan. This introduces a Single Point of Failure (SPOF) at the server, which this experiment accepts in exchange for reduced device-side state management.
+    
+    \item \textbf{Cryptographic Primitives as Placeholders:} 
+    While this document discusses the transition to Post-Quantum Cryptography (PQC), the v1.0 specification relies on \textbf{NIST P-256 (ECC)}. We explicitly acknowledge that P-256 is not quantum-safe. In the context of this experiment, P-256 serves as a performant placeholder to model the message flows and handshake latency. A production iteration of this architecture would necessitate swapping P-256 for hybrid or native PQC algorithms (e.g., ML-KEM) once their performance profiles on constrained hardware are better understood.
+    
+    \item \textbf{Non-Standard Entropy Construction:} 
+    To explore maximizing entropy on bare-metal devices without complex operating systems, Section 2.4 proposes a composite seed construction using volatile metrics (RAM usage, timestamps) alongside hardware sources. This is an experimental construction for research analysis. Production security mandates exclusive reliance on cryptographically secure hardware random number generators (CSPRNG/TRNG) to avoid the pitfalls of predictable system state.
+    
+    \item \textbf{Identity and Metadata Privacy:} 
+    This protocol explores a ``Group-based'' identity model. While Device IDs are encrypted in the payload, the Group ID remains visible to route traffic. This experiment aims to determine if this level of metadata exposure is an acceptable trade-off for the routing efficiency gained by the proxy server, acknowledging that it provides weaker anonymity guarantees than Tor-like onion routing.
+\end{itemize}
+
+\subsection*{Intended Audience and Use}
+
+This specification is intended for security researchers, embedded systems architects, and protocol designers evaluating \textbf{Static Key Infrastructure} as an alternative to PKI. It provides a baseline for measuring the latency, energy, and maintenance delta between certificate-based systems (TLS/X.509) and static-key proxy systems. It is \textbf{not} a recommendation for immediate industrial deployment where strict forward secrecy or compliance with FIPS 140-3 is required.
+
+\vspace{0.5cm}
+\hrule
+\vspace{0.5cm}
+
+%=============================================================================
+
+\subsection{Purpose}
+
+This document specifies the \protocolname{} (Proxied Application-Layer Mutual Authentication) protocol, a certificate-free secure communication protocol designed for Internet of Things (IoT) devices. The protocol provides confidentiality, integrity, authenticity, and replay protection while enabling non-expiring internet access without reliance on certificate bundles or traditional PKI infrastructure.
+
+The fundamental problem \protocolname{} solves is the certificate management burden in IoT deployments: certificates expire, certificate bundles require constant updates and monitoring, and constrained devices often lack the resources or connectivity to maintain current certificate stores. \protocolname{} eliminates these dependencies entirely by using static, non-expiring keypairs with hardware-rooted trust, considering that most of the IoT devices rely on read and/or write access to external resources.
+
+\subsection{Background}
+
+The development of \protocolname{} is motivated by recent industry developments that are making certificate management increasingly burdensome for IoT deployments and have previously had severe effects worldwide across various devices. A similar situation occurred in 2020,  across various companies, including Microsoft, Spotify, Sectigo/AddTrust, all because of an expired chain of trust caused by root CA \cite{cnet2020teams,thousandeyes2020,dnsimple2020}. It is natural to expect that further developments towards shortening the period of the certificates will impact the root certificate expiration intervals as well. In December 2025, Let's Encrypt announced a significant reduction in certificate validity periods, cutting lifetimes from 90 days to 45 days by 2028 \cite{letsencrypt2025}. This change is mandated by the CA/Browser Forum Baseline Requirements and will be adopted by all publicly-trusted Certificate Authorities with the following timeline:
+
+\begin{itemize}[nosep]
+    \item \textbf{May 2026:} Optional 45-day certificates available via ACME profiles
+    \item \textbf{February 2027:} Default certificates reduced to 64 days with 10-day authorization reuse
+    \item \textbf{February 2028:} All certificates reduced to 45 days with 7-hour authorization reuse
+\end{itemize}
+
+While shorter certificate lifetimes improve the security for \emph{traditional} web infrastructure and limit the window of compromise by improving revocation efficiency, they impose substantial operational burden on IoT devices that may:
+\begin{itemize}[nosep]
+    \item Lack persistent network connectivity for frequent renewals
+    \item Have insufficient computational resources for ACME protocol implementation
+    \item Be deployed in locations where maintenance access is impractical or dangerous
+    \item Operate for decades without human intervention
+\end{itemize}
+
+Additionally, further research by Dong et al. at the 2023 ACM Internet Measurement Conference analyzed TLS practices across 2,014 real-world IoT devices from 721 global users \cite{dong2023behind} and confirmed that IoT vendors struggle with certificate management.
+
+\subsubsection{Post-Quantum Cryptography Transition}
+
+The challenges facing IoT certificate management will be significantly compounded by the ongoing transition to Post-Quantum Cryptography (PQC). Considering the fact that the industry is suffering from traditional certificate management for IoT devices even at this moment in time, suggests that these challenges will be compounded as we move towards PQC. Quantum computing advances threaten current public-key algorithms, the industry is migrating towards quantum-resistant alternatives standardized by National Institute of Standards and Technology (NIST), including ML-KEM (Kyber)\cite{nist2024fips203}, ML-DSA (Dilithium)\cite{nist2024fips204}, and SLH-DSA (SPHINCS+)\cite{nist2024fips205}.
+
+% This transition poses severe challenges for resource-constrained IoT devices:
+
+% \begin{itemize}[nosep]
+%     \item \textbf{Increased Key and Signature Sizes:} PQC algorithms require substantially larger keys and signatures. ML-DSA public keys are approximately 1,312--2,592 bytes (compared to 32--64 bytes for ECDSA), and signatures range from 2,420--4,627 bytes (compared to 64 bytes for ECDSA). If we keep the current approach with chains of trust, certificate chains will grow proportionally.
+    
+%     \item \textbf{Higher Computational Requirements:} PQC operations demand more CPU cycles and memory than elliptic curve equivalents, straining devices with limited processing power.
+    
+%     \item \textbf{Certificate Bundle Explosion:} CA certificate bundles will grow significantly as root and intermediate certificates transition to PQC, potentially exceeding the flash storage capacity of many deployed embedded devices (often several KBs).
+    
+%     \item \textbf{Hybrid Transition Period:} During the transition, devices may need to support both classical and PQC algorithms simultaneously, doubling cryptographic overhead.
+    
+%     \item \textbf{Forced Obsolescence:} Devices unable to accommodate PQC requirements will lose the ability to establish secure connections entirely, creating massive e-waste and orphan devices. In case of total failure, operators are risking complete blackout and will be unaware of zombie devices.
+% \end{itemize}
+
+The traditional internet PKI architecture, already poorly suited for long-lived IoT devices, becomes ineffective in a post-quantum world. \protocolname{} provides an alternative path: by centralizing cryptographic complexity at the server (which can be upgraded) and using simple, non-expiring key-based authentication for devices, the protocol enables IoT deployments to survive cryptographic transitions without device-side changes.
+
+Future improvements of \protocolname{} will attempt to incorporate and provide optimized PQC-safe approaches and/or algorithms for the device-to-server channel. However, the architectural decision to proxy external communications through an upgradeable server with more generous resources, means that devices deployed today can benefit from PQC protection for external services without firmware updates, because the server handles the PQC transition transparently.
+
+% \subsubsection{PALMA: The Step Towards PQC-Safe IoT}
+
+% It is important to acknowledge that \protocolname{} v1, as specified in this document, relies on classical elliptic curve cryptography (P-256 ECDH/ECIES) which will itself become vulnerable as quantum computing matures. As stated by NIST in their transition guidance: ``[NIST] SP 800-186 specifies the elliptic curves to be used with ECDSA and the elliptic curve cryptography (ECC) based key establishment schemes... These algorithms are vulnerable to Shor's Algorithm on a cryptographically relevant quantum computer'' \cite{nistir8547}. Current specification does not claim to be quantum-resistant.
+
+% This is a deliberate, pragmatic choice. \protocolname{} v1 represents a \textit{first step} toward a more sustainable IoT security architecture. This is a step to decouple the longevity of devices from cryptographic evolution. The primary contributions of this version are:
+
+% \begin{enumerate}[nosep]
+%     \item \textbf{Architectural Foundation:} Establishing the proxy model that shifts cryptographic burden from devices to proxy servers
+%     \item \textbf{Certificate Independence:} Eliminating the operational dependencies that make IoT devices fragile
+%     \item \textbf{Upgrade Path:} Creating a framework where the device-to-server protocol can be upgraded independently of device firmware
+% \end{enumerate}
+
+% % As \protocolname{} evolves, migration to NIST-approved post-quantum algorithms will be essential and is planned. Algorithms suitable for this purpose, as stated in the previous section are:
+
+% % \begin{itemize}[nosep]
+% %     \item \textbf{ML-KEM (CRYSTALS-Kyber):} Module-Lattice-Based Key Encapsulation Mechanism, standardized in FIPS 203, suitable for replacing ECDH key agreement in future versions of \protocolname{}
+% %     \item \textbf{ML-DSA (CRYSTALS-Dilithium):} Module-Lattice-Based Digital Signature Algorithm, standardized in FIPS 204, suitable for device authentication signatures
+% %     \item \textbf{SLH-DSA (SPHINCS+):} Stateless Hash-Based Digital Signature Algorithm, standardized in FIPS 205, providing an alternative signature scheme based on different mathematical foundations
+% % \end{itemize}
+
+% As PQC implementations mature and become practical for constrained devices, \protocolname{} v2 can adopt these algorithms while maintaining backward compatibility with the v1 message structure. Devices manufactured with v1 will continue to function, while new devices can implement v2 with quantum-resistant cryptography.
+
+% The transition to post-quantum security will not be a single step. The main mission of \protocolname{} v1 is to lay the groundwork for the upcoming years by solving the immediate, practical problems of certificate management while establishing an architecture that can evolve with cryptographic standards.
+
+
+\subsection{Scope}
+
+The specification of PALMA v1 covers:
+\begin{itemize}[nosep]
+    \item Cryptographic primitives and their usage
+    \item Message format and structure
+    \item Key management and provisioning
+    \item Replay protection mechanisms
+    \item Server-side processing requirements
+    \item Device lifecycle management
+\end{itemize}
+
+\subsection{Design Goals}
+
+\begin{enumerate}[nosep]
+    \item Non-Expiring Access
+    \item No Certificate Dependencies
+    \item Per-Device Key Isolation
+    \item Minimal computational and memory overhead
+    \item Hardware Root of Trust
+    \item Simplicity
+\end{enumerate}
+
+\subsection{Threat Model}
+
+\subsubsection{In Scope}
+\begin{itemize}[nosep]
+    \item Network-level adversaries (eavesdropping, modification, injection)
+    \item Replay attacks
+    \item Device impersonation
+    \item Unauthorized device registration
+\end{itemize}
+
+\subsubsection{Out of Scope}
+\begin{itemize}[nosep]
+    \item Physical attacks on device hardware
+    \item Side-channel attacks on cryptographic implementations
+    \item Cellular network-specific attacks
+    \item Compromise of the key provisioning infrastructure
+    \item Advanced persistent threats with physical device access
+\end{itemize}
+
+\subsection{Architecture Overview}
+\subsubsection{System Architecture}
+
+The \protocolname{} architecture uses a proxy model where the PALMA server acts as a secure gateway between IoT devices and external traditional internet services with access to generous compute resources.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    node distance=2cm,
+    device/.style={draw, rectangle, rounded corners, minimum width=2.2cm, minimum height=1.2cm, align=center, fill=blue!10},
+    server/.style={draw, rectangle, rounded corners, minimum width=2.5cm, minimum height=1.5cm, align=center, fill=green!10},
+    cloud/.style={draw, ellipse, minimum width=2.5cm, minimum height=1.2cm, align=center, fill=orange!10},
+    arrow/.style={->, thick, >=stealth},
+    label/.style={font=\footnotesize, align=center}
+]
+
+% Devices
+\node[device] (d1) at (0, 2) {IoT Device 1\\{\footnotesize (eFuse keys)}};
+\node[device] (d2) at (0, 0) {IoT Device 2\\{\footnotesize (eFuse keys)}};
+\node[device] (d3) at (0, -2) {IoT Device N\\{\footnotesize (eFuse keys)}};
+
+% PALMA Server
+\node[server] (palma) at (5, 0) {PALMA\\Server\\{\footnotesize (Group Keys)}};
+
+% External Services
+\node[cloud] (api) at (10, 1.5) {External\\APIs};
+\node[cloud] (cloud) at (10, 0) {Cloud\\Services};
+\node[cloud] (db) at (10, -1.5) {Databases};
+
+% PALMA Connections (no certs)
+\draw[arrow, blue, thick] (d1) -- node[above, label, black] {PALMA} (palma);
+\draw[arrow, blue, thick] (d2) -- node[above, label, black] {PALMA} (palma);
+\draw[arrow, blue, thick] (d3) -- node[above, label, black] {PALMA} (palma);
+
+% TLS Connections (server handles certs)
+\draw[arrow, red, thick] (palma) -- node[above, label, black] {TLS} (api);
+\draw[arrow, red, thick] (palma) -- node[above, label, black] {TLS} (cloud);
+\draw[arrow, red, thick] (palma) -- node[above, label, black] {TLS} (db);
+
+% Labels
+\node[label, blue] at (2.5, -3) {Certificate-free\\(PALMA Protocol)};
+\node[label, red] at (7.5, -3) {Standard TLS\\(Server-managed)};
+
+\end{tikzpicture}
+\caption{PALMA System Architecture: Devices connect to PALMA server without certificates; the PALMA server proxies requests to external services using standard TLS.}
+\label{fig:architecture}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.5cm,
+    box/.style={draw, rectangle, minimum width=2.5cm, minimum height=0.8cm, align=center},
+    arrow/.style={->, thick, >=stealth},
+    label/.style={font=\footnotesize, align=center}
+]
+
+% Entities
+\node[box] (device) at (0, 0) {IoT Device};
+\node[box] (palma) at (5, 0) {PALMA Server};
+\node[box] (external) at (10, 0) {External Service};
+
+% Vertical lines
+\draw[thick] (0, -0.5) -- (0, -8);
+\draw[thick] (5, -0.5) -- (5, -8);
+\draw[thick] (10, -0.5) -- (10, -8);
+
+% Step 1: Device sends PALMA request
+\draw[arrow, blue] (0, -1.5) -- node[above, label] {1. PALMA Request} node[below, label] {(ECIES encrypted, no cert)} (5, -1.5);
+
+% Step 2: Server decrypts and validates
+\node[label, right] at (5.2, -2.5) {2. Decrypt \& Validate};
+
+% Step 3: Server makes TLS request
+\draw[arrow, red] (5, -3.5) -- node[above, label] {3. TLS Request} node[below, label] {(Standard certs)} (10, -3.5);
+
+% Step 4: External responds
+\draw[arrow, red] (10, -4.5) -- node[above, label] {4. TLS Response} (5, -4.5);
+
+% Step 5: Server encrypts response
+\node[label, right] at (5.2, -5.5) {5. Encrypt Response};
+
+% Step 6: Device receives
+\draw[arrow, blue] (5, -6.5) -- node[above, label] {6. PALMA Response} node[below, label] {(ECIES encrypted)} (0, -6.5);
+
+% Step 7: Device decrypts
+\node[label, left] at (-0.2, -7.5) {7. Decrypt \& Process};
+
+\end{tikzpicture}
+\caption{PALMA Communication Flow: Device communicates with external services through PALMA server proxy.}
+\label{fig:flow}
+\end{figure}
+
+% \subsubsection{The Certificate Responsibility Shift}
+
+% The fundamental insight of \protocolname{} is shifting certificate management responsibility:
+
+% \begin{table}[h]
+% \centering
+% \begin{tabular}{lcc}
+%     \toprule
+%     \textbf{Responsibility} & \textbf{Traditional TLS} & \textbf{PALMA} \\
+%     \midrule
+%     Certificate storage & Device & Server \\
+%     Certificate renewal & Device & Server \\
+%     CA bundle updates & Device & Server \\
+%     Time synchronization & Device (critical) & Server only \\
+%     Revocation checking & Device & Server \\
+%     Key expiration & Enforced & None (by design) \\
+%     \bottomrule
+% \end{tabular}
+% \caption{PALMA moves certificate burden from constrained devices to capable servers}
+% \label{tab:responsibility}
+% \end{table}
+
+% The PALMA server, being a full-featured server with reliable connectivity, storage, and maintenance access, handles all certificate-related operations for external service communication. IoT devices are freed from these requirements entirely.
+
+
+\subsubsection{The PALMA Server as Adaptation Layer}
+
+The \protocolname{} server functions as a \textbf{cryptographic adaptation layer} between resource-constrained IoT devices and the modern internet infrastructure. This is particularly important for the post-quantum transition.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=1.5cm,
+    device/.style={draw, rectangle, rounded corners, minimum width=2cm, minimum height=1cm, align=center, fill=blue!10},
+    server/.style={draw, rectangle, rounded corners, minimum width=3cm, minimum height=2cm, align=center, fill=green!10},
+    cloud/.style={draw, ellipse, minimum width=2cm, minimum height=1cm, align=center, fill=orange!10},
+    arrow/.style={->, thick, >=stealth},
+    label/.style={font=\scriptsize, align=center}
+]
+
+% Constrained world
+\node[device] (d1) at (0, 1.5) {Device\\{\tiny P-256 ECIES}};
+\node[device] (d2) at (0, 0) {Device\\{\tiny P-256 ECIES}};
+\node[device] (d3) at (0, -1.5) {Device\\{\tiny P-256 ECIES}};
+
+% Adaptation layer
+\node[server] (palma) at (5, 0) {\textbf{PALMA Server}\\{\footnotesize Adaptation Layer}\\[2pt]{\tiny Translates between}\\{\tiny constrained \& modern crypto}};
+
+% Modern internet
+\node[cloud] (pqc) at (10, 1.5) {PQC Service\\{\tiny ML-KEM/TLS}};
+\node[cloud] (tls) at (10, 0) {REST API\\{\tiny TLS 1.3}};
+\node[cloud] (legacy) at (10, -1.5) {Legacy\\{\tiny TLS 1.2}};
+
+% Constrained side connections
+\draw[arrow, blue] (d1) -- (palma);
+\draw[arrow, blue] (d2) -- (palma);
+\draw[arrow, blue] (d3) -- (palma);
+
+% Modern side connections
+\draw[arrow, red] (palma) -- (pqc);
+\draw[arrow, red] (palma) -- (tls);
+\draw[arrow, red] (palma) -- (legacy);
+
+% Labels
+\node[label] at (2.5, -2.5) {\textbf{Constrained Devices}\\Simple, non-expiring\\P-256 ECIES};
+\node[label] at (7.5, -2.5) {\textbf{Modern Internet}\\Certificates, PQC,\\Protocol evolution};
+
+% Dividing line
+\draw[dashed, thick, gray] (5, 3) -- (5, -3);
+
+\end{tikzpicture}
+\caption{Constrained devices use simple, static cryptography while the server handles protocol evolution and PQC transition.}
+\label{fig:adaptation}
+\end{figure}
+
+% \textbf{Why an adaptation layer is necessary:}
+
+% \begin{enumerate}[nosep]
+%     \item \textbf{Resource Asymmetry:} IoT devices have kilobytes of RAM; servers have gigabytes or even more. Devices cannot implement the full cryptographic stack required by modern internet protocols.
+    
+%     \item \textbf{PQC Transition:} Post-quantum algorithms (ML-KEM, ML-DSA) require significantly more memory and computation than classical algorithms. The PALMA server can be upgraded to support PQC for external communications while devices continue using lightweight P-256.
+    
+%     \item \textbf{Protocol Evolution:} Internet protocols evolve (TLS 1.2 → 1.3 → future versions). The server can adapt to new protocols without requiring device firmware updates. IoT devices lack significantly behind.
+    
+%     \item \textbf{Certificate Ecosystem:} The server maintains current CA bundles, handles certificate validation, OCSP checking, and certificate transparency, all of which are operations impossible for resource-constrained devices.
+% \end{enumerate}
+
+\subsection{Per-Device-Group Architecture}
+
+\subsubsection{Device Group Structure}
+
+Each device group represents an isolated security domain with its own server keypair:
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.75, every node/.style={scale=0.75},
+    node distance=1cm,
+    group/.style={draw, rectangle, rounded corners, minimum width=8cm, minimum height=3.5cm, fill=gray!5},
+    server/.style={draw, rectangle, rounded corners, minimum width=2cm, minimum height=1cm, align=center, fill=green!20},
+    device/.style={draw, rectangle, rounded corners, minimum width=1.5cm, minimum height=0.8cm, align=center, fill=blue!10, font=\scriptsize},
+    key/.style={draw, rectangle, minimum width=1.8cm, minimum height=0.6cm, align=center, fill=yellow!20, font=\scriptsize},
+    arrow/.style={->, thick, >=stealth},
+    label/.style={font=\scriptsize, align=center}
+]
+
+% Group A
+\node[group, label=above:{\textbf{Device Group A} (e.g., Smart Meters)}] (groupA) at (0, 4) {};
+\node[key] (keyA) at (-2.5, 4.8) {$Q_{G_A}$ (Public)};
+\node[key] (skeyA) at (-2.5, 4) {$d_{G_A}$ (Private)};
+\node[device] (a1) at (0.5, 4.5) {Device A1\\$Q_{D_{A1}}$};
+\node[device] (a2) at (2, 4.5) {Device A2\\$Q_{D_{A2}}$};
+\node[device] (a3) at (0.5, 3.5) {Device A3\\$Q_{D_{A3}}$};
+\node[device] (a4) at (2, 3.5) {Device A4\\$Q_{D_{A4}}$};
+
+% Group B
+\node[group, label=above:{\textbf{Device Group B} (e.g., Sensors)}] (groupB) at (0, 0) {};
+\node[key] (keyB) at (-2.5, 0.8) {$Q_{G_B}$ (Public)};
+\node[key] (skeyB) at (-2.5, 0) {$d_{G_B}$ (Private)};
+\node[device] (b1) at (0.5, 0.5) {Device B1\\$Q_{D_{B1}}$};
+\node[device] (b2) at (2, 0.5) {Device B2\\$Q_{D_{B2}}$};
+\node[device] (b3) at (0.5, -0.5) {Device B3\\$Q_{D_{B3}}$};
+\node[device] (b4) at (2, -0.5) {Device B4\\$Q_{D_{B4}}$};
+
+% Server
+\node[server] (server) at (7, 2) {PALMA\\Server};
+
+% HSM
+\node[draw, rectangle, rounded corners, fill=red!10, minimum width=1.5cm, minimum height=1.5cm, align=center, font=\scriptsize] (hsm) at (7, -1) {HSM\\$d_{G_A}$\\$d_{G_B}$};
+
+% Database
+\node[draw, cylinder, shape border rotate=90, aspect=0.3, minimum height=1.5cm, minimum width=1cm, fill=purple!10, font=\scriptsize, align=center] (db) at (9.5, 2) {Device\\Registry};
+
+% Connections
+\draw[arrow] (server) -- (hsm);
+\draw[arrow] (server) -- (db);
+\draw[arrow, blue, dashed] (3.5, 4) -- node[above, label] {Encrypt to $Q_{G_A}$} (server);
+\draw[arrow, blue, dashed] (3.5, 0) -- node[below, label] {Encrypt to $Q_{G_B}$} (server);
+
+% Isolation note
+\node[label, text width=3cm] at (7, 5) {\textbf{Key Isolation:}\\Compromise of $d_{G_A}$\\does not affect Group B};
+
+\end{tikzpicture}
+\caption{Per-Device-Group Architecture: Each group has isolated keypairs; devices encrypt to their group's public key.}
+\label{fig:devicegroups}
+\end{figure}
+
+% \subsubsection{Key Provisioning Flow}
+
+% The diagram on the next page shows the complete key provisioning process from manufacturing to operational deployment:
+
+% \begin{figure}[H]
+% \centering
+% \begin{tikzpicture}[scale=0.95, every node/.style={scale=0.95},
+%     node distance=1cm,
+%     box/.style={draw, rectangle, rounded corners, minimum width=2.2cm, minimum height=0.8cm, align=center, font=\scriptsize},
+%     arrow/.style={->, thick, >=stealth},
+%     label/.style={font=\tiny, align=center}
+% ]
+
+% % Timeline
+% \node[box, fill=gray!20] (factory) at (0, 0) {Factory\\(Manufacturing)};
+% \node[box, fill=blue!10] (device) at (4, 0) {IoT Device};
+% \node[box, fill=green!10] (server) at (8, 0) {PALMA Server};
+% \node[box, fill=red!10] (hsm) at (12, 0) {Offline HSM};
+
+% % Vertical lines
+% \draw[thick] (0, -0.5) -- (0, -11);
+% \draw[thick] (4, -0.5) -- (4, -11);
+% \draw[thick] (8, -0.5) -- (8, -11);
+% \draw[thick] (12, -0.5) -- (12, -11);
+
+% % Phase 1: Group Key Generation (offline)
+% \node[label, left] at (-0.5, -1) {\textbf{Phase 1:}\\Group Setup};
+% \draw[arrow] (12, -1.5) -- node[above, label] {1. Generate $(d_G, Q_G)$} (8, -1.5);
+% \node[label, right] at (8.2, -2) {Store $d_G$ in HSM};
+% \node[label, right] at (8.2, -2.5) {Export $Q_G$ for factory};
+
+% % Phase 2: Device Manufacturing
+% \node[label, left] at (-0.5, -3.5) {\textbf{Phase 2:}\\Manufacturing};
+% \draw[arrow] (8, -3.5) -- node[above, label] {2. Provide $Q_G$} (0, -3.5);
+% \draw[arrow] (0, -4.5) -- node[above, label] {3. Generate $(d_D, Q_D)$ on device} (4, -4.5);
+% \node[label, right] at (4.2, -5) {Burn $d_D$ to eFuse};
+% \node[label, right] at (4.2, -5.5) {Burn $Q_G$ to eFuse};
+% \node[label, right] at (4.2, -6) {Burn Device UUID to eFuse};
+% \draw[arrow] (4, -6.5) -- node[above, label] {4. Export $Q_D$, UUID} (0, -6.5);
+
+% % Phase 3: Registration
+% \node[label, left] at (-0.5, -7.5) {\textbf{Phase 3:}\\Registration};
+% \draw[arrow] (0, -8) -- node[above, label] {5. Register (UUID, $Q_D$, Group)} (8, -8);
+% \node[label, right] at (8.2, -8.5) {Store in Device Registry};
+% \draw[arrow] (8, -9) -- node[above, label] {6. Confirm registration} (0, -9);
+
+% % Phase 4: Operational
+% \node[label, left] at (-0.5, -9.8) {\textbf{Phase 4:}\\Operational};
+% \draw[arrow, blue] (4, -10.5) -- node[above, label] {7. PALMA messages encrypted to $Q_G$} (8, -10.5);
+
+% \end{tikzpicture}
+% \caption{Key Provisioning Flow: From group key generation through device manufacturing to operational deployment.}
+% \label{fig:provisioning}
+% \end{figure}
+
+% \subsubsection{Device Revocation Flow}
+
+% \begin{figure}[H]
+% \centering
+% \begin{tikzpicture}[scale=0.80, every node/.style={scale=0.95},
+%     node distance=1cm,
+%     box/.style={draw, rectangle, rounded corners, minimum width=2cm, minimum height=0.8cm, align=center, font=\scriptsize},
+%     arrow/.style={->, thick, >=stealth},
+%     label/.style={font=\tiny, align=center}
+% ]
+
+% % Entities
+% \node[box, fill=orange!20] (admin) at (0, 0) {Administrator};
+% \node[box, fill=green!10] (server) at (5, 0) {PALMA Server};
+% \node[box, fill=purple!10] (db) at (10, 0) {Device Registry};
+
+% % Revoked Device - positioned below and to the left of the server
+% \node[box, fill=blue!20] (device) at (2.5, -6) {Revoked Device};
+
+% % Vertical lines (lifelines)
+% \draw[thick] (0, -0.5) -- (0, -4);
+% \draw[thick] (5, -0.5) -- (5, -7);
+% \draw[thick] (10, -0.5) -- (10, -4);
+
+% % Revocation flow
+% \draw[arrow] (0, -1.5) -- node[above, label] {1. Revoke UUID: abc-123} (5, -1.5);
+% \draw[arrow] (5, -2.5) -- node[above, label] {2. Mark device as revoked} (10, -2.5);
+% \draw[arrow] (10, -3) -- node[above, label] {3. Confirm} (5, -3);
+% \draw[arrow] (5, -3.5) -- node[above, label] {4. Revocation complete} (0, -3.5);
+
+% % Rejected attempt - arrow from device toward server
+% \draw[arrow, red, dashed] (device.north) -- node[right, label, xshift=0.3cm] {5. Device attempts\\connection} (5, -5);
+
+% % Rejection labels below the device
+% \node[label, red, font=\tiny\bfseries] at (2.5, -6.7) {REJECTED:};
+% \node[label, red] at (2.5, -7.1) {UUID not found or revoked};
+
+% % Note box
+% \node[draw, rectangle, rounded corners, fill=yellow!10, font=\tiny, align=left, text width=4cm, anchor=north west] at (7, -5) {
+% \textbf{Revocation is immediate:}\\
+% - No CRL distribution needed\\
+% - No OCSP queries required\\
+% - Device UUID simply removed\\
+% - All future messages rejected
+% };
+
+% \end{tikzpicture}
+% \caption{Device Revocation Flow: Administrator revokes device; all subsequent connection attempts are rejected.}
+% \label{fig:revocation}
+% \end{figure}
+
+% % \subsubsection{External Web Access via PALMA Proxy}
+
+% % The following diagram shows how an IoT device accesses an external web API through the PALMA server acting as a secure proxy:
+
+% % \begin{figure}[H]
+% % \centering
+% % \begin{tikzpicture}[
+% %     node distance=0.8cm,
+% %     box/.style={draw, rectangle, rounded corners, minimum width=2cm, minimum height=0.6cm, align=center, font=\scriptsize},
+% %     arrow/.style={->, thick, >=stealth},
+% %     label/.style={font=\tiny, align=center}
+% % ]
+
+% % % Entities
+% % \node[box, fill=blue!10] (device) at (0, 0) {IoT Device};
+% % \node[box, fill=green!10] (palma) at (5, 0) {PALMA Server};
+% % \node[box, fill=orange!10] (api) at (10, 0) {Weather API\\(api.weather.com)};
+
+% % % Vertical lines
+% % \draw[thick] (0, -0.4) -- (0, -8);
+% % \draw[thick] (5, -0.4) -- (5, -8);
+% % \draw[thick] (10, -0.4) -- (10, -8);
+
+% % % Device prepares request
+% % \node[label, left, text width=2.5cm] at (-0.2, -0.9) {Device wants weather data};
+
+% % % Step 1: Build payload
+% % \node[draw, rectangle, fill=gray!10, font=\tiny, align=left, text width=2.2cm] at (0, -1.7) {
+% % Payload:\\
+% % \texttt{GET /forecast}\\
+% % \texttt{lat=40.7, lon=-74}
+% % };
+
+% % % Step 2: Encrypt and send
+% % \draw[arrow, blue] (0, -2.8) -- node[above, label] {1. PALMA Request} node[below, label] {ECIES($Q_G$, payload)} (5, -2.8);
+
+% % % Step 3: Server decrypts
+% % \node[label, right] at (5.2, -3.4) {2. Decrypt with $d_G$};
+% % \node[label, right] at (5.2, -3.75) {3. Validate UUID};
+% % \node[label, right] at (5.2, -4.1) {4. Parse request};
+
+% % % Step 4: Server makes TLS request
+% % \draw[arrow, red] (5, -4.6) -- node[above, label] {5. HTTPS GET /forecast} node[below, label] {TLS 1.3 + Certificates} (10, -4.6);
+
+% % % Step 5: API responds
+% % \draw[arrow, red] (10, -5.4) -- node[above, label] {6. JSON Response} (5, -5.4);
+
+% % % Step 6: Server encrypts response
+% % \node[label, right] at (5.2, -5.9) {7. Encrypt response};
+
+% % % Step 7: Return to device
+% % \draw[arrow, blue] (5, -6.4) -- node[above, label] {8. PALMA Response} node[below, label] {ECIES($Q_G$, response)} (0, -6.4);
+
+% % % Step 8: Device processes
+% % \node[label, left] at (-0.2, -7.1) {9. Decrypt \& process};
+
+% % % Annotations
+% % \node[draw, rectangle, rounded corners, fill=blue!5, font=\tiny, align=center, text width=2.3cm] at (2.5, -7.8) {\textbf{Device:} No certs, no TLS};
+
+% % \node[draw, rectangle, rounded corners, fill=red!5, font=\tiny, align=center, text width=2.3cm] at (7.5, -7.8) {\textbf{Server:} Full TLS 1.3};
+
+% % \end{tikzpicture}
+% % \caption{External Web Access Flow: Device sends encrypted request; PALMA server proxies to external API using standard TLS.}
+% % \label{fig:webaccess}
+% % \end{figure}
+
+% % \subsection{Terminology}
+
+% % \begin{definition}[Device]
+% % An IoT endpoint that initiates communication with the server. Each device possesses a unique identity and cryptographic keypair.
+% % \end{definition}
+
+% % \begin{definition}[Device Group]
+% % A logical collection of devices sharing a common server keypair. Groups provide organizational separation and key isolation.
+% % \end{definition}
+
+% % \begin{definition}[Server]
+% % The backend system that receives, processes, and responds to device messages. The server maintains per-device-group keypairs.
+% % \end{definition}
+
+% % \begin{definition}[Seed]
+% % A random value generated by the device and included in each message to ensure uniqueness and prevent replay attacks.
+% % \end{definition}
+
+
+%=============================================================================
+\section{Cryptographic Specification}
+%=============================================================================
+
+\subsection{Algorithms}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lll}
+    \toprule
+    \textbf{Function} & \textbf{Algorithm} & \textbf{Parameters} \\
+    \midrule
+    Key Agreement & ECDH & NIST P-256 (secp256r1) \\
+    Encryption & ECIES & P-256 + AES-128-GCM \\
+    Key Derivation & HKDF & SHA-256 \\
+    Message Authentication & AES-GCM & 128-bit tag \\
+    \bottomrule
+\end{tabular}
+\caption{Cryptographic Algorithm Suite}
+\label{tab:crypto}
+\end{table}
+
+\subsection{Elliptic Curve Parameters}
+
+The protocol uses the NIST P-256 curve (also known as secp256r1 or prime256v1):
+
+\begin{align}
+    p &= 2^{256} - 2^{224} + 2^{192} + 2^{96} - 1 \\
+    a &= -3 \\
+    b &= \texttt{0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b}
+\end{align}
+
+Implementations \must{} validate that all received public key points lie on the curve to prevent invalid curve attacks.
+
+\subsection{Key Derivation}
+
+The HKDF function is used with the following parameters:
+
+\begin{itemize}[nosep]
+    \item \textbf{Hash:} SHA-256
+    \item \textbf{Salt:} Empty (zero-length)
+    \item \textbf{Info:} \texttt{``PALMA-v1''} (ASCII, 12 bytes)
+    \item \textbf{Output Length:} 32 bytes (16 bytes $K_E$, 16 bytes $K_M$)
+\end{itemize}
+
+\subsection{Seed Construction}
+
+Each message includes a seed value constructed from multiple entropy sources, including a Physical Unclonable Function (PUF) response:
+
+\begin{equation}
+    \text{Seed} = H(\text{RAM}_{\text{used}} \| \text{Timestamp}_{\text{device}} \| \text{RNG}_{\text{output}} \| \text{PUF}_{\text{response}})
+\end{equation}
+
+Where:
+\begin{itemize}[nosep]
+    \item $\text{RAM}_{\text{used}}$: Current device RAM utilization (4 bytes)
+    \item $\text{Timestamp}_{\text{device}}$: Device-local timestamp (8 bytes)
+    \item $\text{RNG}_{\text{output}}$: Hardware RNG output (16 bytes minimum)
+    \item $\text{PUF}_{\text{response}}$: Physical Unclonable Function response (32 bytes)
+    \item $H$: SHA-256 hash function
+\end{itemize}
+
+Note: The primary entropy source is the hardware RNG output. Additional inputs (RAM utilization, timestamp, PUF response) provide defense-in-depth but should not be relied upon as primary entropy sources.
+
+\begin{requirement}[Hardware RNG]
+Devices \must{} use a hardware random number generator (HRNG) or a CSPRNG seeded from hardware entropy sources. Software-only PRNGs seeded from predictable values (e.g., boot time alone) are not acceptable.
+\end{requirement}
+
+% \begin{requirement}[Physical Unclonable Function]
+% Devices \should{} incorporate a PUF response in the seed construction. The PUF provides device-unique entropy derived from manufacturing variations in silicon, making the seed inherently tied to the physical device. Acceptable PUF types include:
+% \begin{itemize}[nosep]
+%     \item SRAM PUF (power-up state of uninitialized SRAM)
+%     \item Ring Oscillator PUF
+%     \item Arbiter PUF
+%     \item Coating PUF
+% \end{itemize}
+% If a hardware PUF is unavailable, devices \must{} compensate with additional hardware RNG entropy (minimum 48 bytes total).
+% \end{requirement}
+
+%=============================================================================
+\section{Key Management with Per-Group Keypairs}
+%=============================================================================
+
+% \subsection{Key Hierarchy}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    % Define standard style for boxes
+    box/.style={draw, rectangle, rounded corners, minimum width=2.5cm, minimum height=0.8cm, align=center},
+    % Push the two trees further apart (from 3.5 to 4.0) to give the middle label room
+    level 1/.style={sibling distance=30mm, level distance=1.5cm}
+]
+
+% --- Device Group A (Left Silo) ---
+% Shifted to x = -4
+\node[box] at (-4, 0) {Device Group A\\Keypair}
+    child {node[box] {Device A1\\Public Key}}
+    child {node[box] {Device A2\\Public Key}};
+
+% --- Device Group B (Right Silo) ---
+% Shifted to x = 4
+\node[box] at (4, 0) {Device Group B\\Keypair}
+    child {node[box] {Device B1\\Public Key}}
+    child {node[box] {Device B2\\Public Key}};
+
+% --- Visual Separator ---
+% Draw a dashed line down the middle to visualize the "Air Gap" / Isolation
+\draw[dashed, thick, gray] (0, 0.5) -- (0, -2);
+
+% --- Label ---
+% Place the text centered on the line, with a white background to cover the dash slightly
+% \node[fill=white, text=black, font=\bfseries\small] at (0, -0.75) {No Shared Root};
+
+\end{tikzpicture}
+\caption{Key Hierarchy Structure: Independent Trust Domains}
+\label{fig:keyhierarchy}
+\end{figure}
+
+Each device group has a dedicated ECDSA/ECDH keypair:
+\begin{itemize}[nosep]
+    \item \textbf{Private Key:} Stored securely on the server, never transmitted
+    \item \textbf{Public Key:} Distributed to devices in the group during provisioning
+\end{itemize}
+
+\subsection{Device Keypairs}
+
+Each device possesses a unique ECDSA/ECDH keypair:
+\begin{itemize}[nosep]
+    \item \textbf{Private Key:} Generated during manufacturing, stored in device eFuse
+    \item \textbf{Public Key:} Registered with the server during provisioning
+\end{itemize}
+
+\subsection{Device-Side Key Storage}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+    \toprule
+    \textbf{Key Material} & \textbf{Storage Location} & \textbf{Protection} \\
+    \midrule
+    Device Private Key & eFuse & Hardware write-once \\
+    Server Public Key & eFuse & Hardware write-once \\
+    Device ID & eFuse or Flash & Integrity protected \\
+    \bottomrule
+\end{tabular}
+\caption{Device Key Storage Requirements}
+\end{table}
+
+\subsubsection{Server-Side Storage}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lll}
+    \toprule
+    \textbf{Data} & \textbf{Storage} & \textbf{Requirements} \\
+    \midrule
+    Group Private Keys & HSM or Secure Enclave & Access-controlled \\
+    Device Public Keys & Database & Indexed by Device ID \\
+    Device Metadata & Database & Last message timestamp set by server \\
+    \bottomrule
+\end{tabular}
+\caption{Server Storage Requirements}
+\end{table}
+
+\subsection{Key Provisioning}
+
+\subsubsection{Initial Key Distribution}
+
+\begin{enumerate}[nosep]
+    \item Server generates group keypair $(d_G, Q_G)$
+    \item Server public key $Q_G$ is provided to manufacturing facility
+    \item During device manufacturing:
+    \begin{enumerate}[nosep]
+        \item Device generates keypair $(d_D, Q_D)$
+        \item $Q_G$ is burned into device eFuse
+        \item $d_D$ is burned into device eFuse
+        \item $Q_D$ is exported for server registration
+    \end{enumerate}
+    \item Device public key $Q_D$ is registered in PALMA-compliant server via HTTPS
+\end{enumerate}
+
+\subsubsection{Bootstrap Channel}
+
+\begin{requirement}[Secure Bootstrap]
+Initial key exchange between manufacturing facility and server \must{} occur over mutually authenticated HTTPS. This is the only point in the protocol where traditional TLS is required, unless the PALMA-compliant implementation is self-hosted and both, the server, and the device can be accessed manually.
+\end{requirement}
+
+\subsection{Key Lifecycle}
+
+\subsubsection{Non-Expiring Keys}
+
+Keys do not expire; revocation is the only invalidation mechanism:
+
+\begin{itemize}[nosep]
+    \item \textbf{Rationale:} Certificate expiration represents a significant operational challenge for long-deployed IoT devices, particularly those with intermittent connectivity or limited maintenance access.
+    \item \textbf{Trade-off:} Without automatic expiration, compromised keys must be explicitly revoked. This requires operational procedures and safeguards for device decommissioning.
+    \item \textbf{Mitigation:} Per-device key isolation limits the impact of any single key compromise.
+\end{itemize}
+
+Alternative controls that replace time-based expiration:
+\begin{itemize}[nosep]
+    \item Device revocation capability (see Section \ref{sec:revocation})
+    \item Monitoring for anomalous device behavior using application-layer encrypted fingerprint payloads
+    \item Physical security controls during device lifecycle
+    \item Device removal upon decommissioning
+\end{itemize}
+
+\subsubsection{Key Revocation}
+\label{sec:revocation}
+
+Device keys are revoked by removing the device entry from the server database:
+
+\begin{enumerate}[nosep]
+    \item Administrator initiates device removal
+    \item Server deletes device record (Device ID, Public Key, Metadata)
+    \item All subsequent messages from that Device ID are rejected
+\end{enumerate}
+
+\begin{requirement}[Revocation Finality]
+Once a device is removed, its Device ID \mustnot{} be re-registered without explicit administrative action and verification of device authenticity.
+\end{requirement}
+
+%=============================================================================
+%=============================================================================
+\section{Message Format}
+%=============================================================================
+
+\subsection{Wire Format Overview}
+
+Messages are transmitted as binary frames with the following structure:
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    field/.style={draw, minimum height=1cm, align=center, font=\scriptsize},
+    label/.style={font=\tiny, align=center}
+]
+
+% Fields (left to right)
+\node[field, fill=gray!20, minimum width=1cm] (ver) at (0, 0) {Version\\(1B)};
+\node[field, fill=gray!10, minimum width=1.5cm, anchor=west] (len) at (ver.east) {Length\\(3B)};
+\node[field, fill=blue!10, minimum width=2.5cm, anchor=west] (devid) at (len.east) {Device ID\\(16B)};
+\node[field, fill=green!10, minimum width=3cm, anchor=west] (ephkey) at (devid.east) {Ephemeral Key $R$\\(65B)};
+\node[field, fill=yellow!10, minimum width=2.5cm, anchor=west] (payload) at (ephkey.east) {Encrypted\\Payload (var)};
+\node[field, fill=red!10, minimum width=2cm, anchor=west] (tag) at (payload.east) {GCM Tag\\(16B)};
+
+% Byte offsets below
+\node[label, below=0.1cm] at (ver.south) {0};
+\node[label, below=0.1cm] at (len.south west) {1};
+\node[label, below=0.1cm] at (devid.south west) {4};
+\node[label, below=0.1cm] at (ephkey.south west) {20};
+\node[label, below=0.1cm] at (payload.south west) {85};
+\node[label, below=0.1cm] at (tag.south west) {N};
+\node[label, below=0.1cm] at (tag.south east) {N+16};
+
+% Direction arrow
+\draw[->, thick] ([yshift=-0.7cm]ver.south west) -- ([yshift=-0.7cm]tag.south east) node[midway, below, font=\tiny] {Byte offset};
+
+\end{tikzpicture}
+\caption{Message Wire Format: Header fields followed by encrypted payload and authentication tag.}
+\label{fig:wireformat}
+\end{figure}
+
+\subsection{Header Fields}
+
+\subsubsection{Version (1 byte)}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{cl}
+    \toprule
+    \textbf{Value} & \textbf{Meaning} \\
+    \midrule
+    \texttt{0x01} & Protocol Version 1.0 \\
+    \texttt{0x02--0xFF} & Reserved for future versions \\
+    \bottomrule
+\end{tabular}
+\caption{Version Field Values}
+\end{table}
+
+\subsubsection{Total Length (3 bytes)}
+
+Unsigned 24-bit big-endian integer specifying total message length in bytes, including header. Maximum message size: $2^{24} - 1 = 16,777,215$ bytes.
+
+\subsubsection{Device ID (16 bytes)}
+
+\begin{itemize}[nosep]
+    \item Universally Unique Identifier (UUID) as defined by RFC 4122
+    \item Format: 128-bit UUID, transmitted as 16 raw bytes (binary representation)
+    \item Transmitted in plaintext (unencrypted)
+    \item Used for server-side lookup before decryption
+\end{itemize}
+
+\begin{requirement}[UUID Format]
+Device IDs \must{} be valid UUIDs conforming to RFC 4122.
+\end{requirement}
+
+\begin{requirement}[Device ID Plaintext]
+The Device ID is intentionally transmitted in plaintext to enable:
+\begin{enumerate}[nosep]
+    \item Device lookup to retrieve the correct group private key
+    \item Rejection of unknown devices without cryptographic operations
+\end{enumerate}
+\end{requirement}
+
+\subsection{Cryptographic Fields}
+
+\subsubsection{Ephemeral Public Key (65 bytes)}
+
+The sender's ephemeral ECDH public key in uncompressed format:
+\begin{itemize}[nosep]
+    \item Byte 0: \texttt{0x04} (uncompressed point indicator)
+    \item Bytes 1--32: X coordinate (32 bytes, big-endian)
+    \item Bytes 33--64: Y coordinate (32 bytes, big-endian)
+\end{itemize}
+
+\subsubsection{Encrypted Payload (variable)}
+
+AES-128-GCM encrypted payload. See Section \ref{sec:payload} for plaintext structure.
+
+\subsubsection{Authentication Tag (16 bytes)}
+
+AES-GCM authentication tag computed over:
+\begin{itemize}[nosep]
+    \item Additional Authenticated Data (AAD): Version $\|$ Device ID
+    \item Ciphertext
+\end{itemize}
+
+\subsection{Plaintext Payload Structure}
+\label{sec:payload}
+
+\begin{figure}[h]
+\centering
+\begin{bytefield}[bitwidth=1.1em]{32}
+    \bitheader{0-31} \\
+    \wordbox{1}{Seed (32 bytes)} \\
+    \wordbox{2}{Application Data (variable)} \\
+\end{bytefield}
+\caption{Plaintext Payload Structure}
+\label{fig:payload}
+\end{figure}
+
+\subsubsection{Seed (32 bytes)}
+
+SHA-256 hash of entropy sources (see Section \ref{sec:seed}). Used for replay protection.
+
+\subsubsection{Application Data (variable)}
+
+Application-specific payload. The length is derived from the Total Length header field:
+
+\begin{equation}
+\text{Application Data Length} = \text{Total Length} - 85 - 16 - 32
+\end{equation}
+
+Where 85 is the header size, 16 is the GCM tag size, and 32 is the seed size.
+
+Implementations \may{} use Protocol Buffers, CBOR, JSON, or any other serialization format appropriate for their deployment.
+\subsection{Replay Protection}
+
+\subsubsection{Mechanism}
+
+Replay protection is achieved through:
+\begin{enumerate}[nosep]
+    \item \textbf{Unique Seed:} Each message contains a random seed ensuring message uniqueness
+    \item \textbf{Timestamp Tracking:} Server records the reception time of the last valid message from each device
+    \item \textbf{Temporal Validation:} Messages are rejected if received too soon after the previous message
+\end{enumerate}
+
+\subsubsection{Timestamp State}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+    \toprule
+    \textbf{Field} & \textbf{Description} \\
+    \midrule
+    \texttt{device\_id} & Primary key, Device ID \\
+    \texttt{last\_message\_at} & Timestamp of last accepted message \\
+    \texttt{internal\_tick} & Monotonic counter (backup clock) \\
+    \bottomrule
+\end{tabular}
+\caption{Device State Table}
+\end{table}
+
+\begin{requirement}[ACID Compliance]
+Updates to the device timestamp state \must{} be performed within an ACID-compliant transaction to prevent race conditions in concurrent message processing.
+\end{requirement}
+
+\subsubsection{Internal Tick}
+
+An internal monotonic tick counter provides resilience against server clock issues:
+\begin{itemize}[nosep]
+    \item Incremented atomically with each processed message
+    \item Independent of wall-clock time
+    \item Used as fallback if system clock is unreliable
+\end{itemize}
+
+\subsection{Error Handling}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+    \toprule
+    \textbf{Error Code} & \textbf{Meaning} & \textbf{Action} \\
+    \midrule
+    \texttt{E\_VERSION} & Unsupported protocol version & Reject, log \\
+    \texttt{E\_UNKNOWN} & Device ID not found & Reject, log \\
+    \texttt{E\_AUTH} & Authentication tag invalid & Reject, log \\
+    \texttt{E\_DECRYPT} & Decryption failed & Reject, log \\
+    \texttt{E\_REPLAY} & Replay detected & Reject, log \\
+    % \texttt{E\_RATE} & Rate limit exceeded & Reject, temporary block \\
+    \texttt{E\_PARSE} & Malformed payload & Reject, log \\
+    \bottomrule
+\end{tabular}
+\caption{Error Codes}
+\end{table}
+
+\begin{requirement}[Error Opacity]
+Server responses \mustnot distinguish distinguish between authentication failures, decryption failures, and unknown device errors to external observers. This prevents oracle attacks.
+\end{requirement}
+
+% %=============================================================================
+% \section{Server Implementation Requirements}
+% %=============================================================================
+
+% \subsection{Database Schema}
+
+% TODO: Finalize this section
+
+%=============================================================================
+\section{Device Implementation Requirements}
+%=============================================================================
+
+\subsection{Hardware Requirements}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+    \toprule
+    \textbf{Component} & \textbf{Requirement} \\
+    \midrule
+    eFuse/OTP Memory & Minimum 512 bits for key storage \\
+    Hardware RNG & Required (TRNG preferred) \\
+    Physical Unclonable Function (PUF) & Recommended (SRAM PUF acceptable) \\
+    Hardware Acceleration for Crypto & Recommended for P-256 \\
+    RAM & Minimum 4 KB for protocol operations \\
+    \bottomrule
+\end{tabular}
+\caption{Device Hardware Requirements}
+\end{table}
+
+\subsection{Key Storage}
+
+\begin{enumerate}[nosep]
+    \item Generate device keypair
+    \item Burn device private key to eFuse
+    \item Burn server group public key to eFuse
+    \item Export device public key for server registration
+\end{enumerate}
+
+%=============================================================================
+\section{Security Considerations}
+%=============================================================================
+
+\subsection{Forward Secrecy}
+
+This protocol provides per-message ephemeral keys protect against device key compromise, but server group key compromise exposes all historical communications if leaked.
+
+\begin{requirement}[Group Key Protection]
+Server group private keys \should{} be stored in HSMs or secure enclaves. Key access \should{} be logged and audited.
+\end{requirement}
+
+\subsection{Device Authentication}
+
+Devices are identified by Device ID and validated as group members implicitly:
+\begin{enumerate}[nosep]
+    \item Device ID in header identifies the claimed device
+    \item Server retrieves expected device public key from database
+    \item Successful decryption with group key proves message was encrypted for this group
+    \item Application layer \must include device signature for deployments requiring per-device authentication. The implicit validation described above confirms group membership only, not individual device identity
+\end{enumerate}
+
+\begin{requirement}[Strong Device Authentication]
+For high-security deployments, devices \should{} sign the plaintext payload before encryption using their device private key. Server verifies signature against registered device public key.
+\end{requirement}
+
+\subsection{Metadata Exposure}
+
+The following metadata is visible to network observers:
+\begin{itemize}[nosep]
+    \item Device ID (intentionally plaintext)
+    \item Message size
+    \item Message timing
+    \item Source/destination IP addresses
+\end{itemize}
+
+Implementations requiring metadata privacy \should{} consider additional measures (VPN, Tor, traffic padding).
+
+\subsection{Known Limitations}
+
+\begin{enumerate}[nosep]
+    \item \textbf{This protocol provides forward secrecy for the device-to-server direction only:} Past messages decryptable if group private key is compromised. Mitigation: secure server key storage in HSM.
+    \item \textbf{Intentionally No Key Expiration:} Keys do not expire by design; revocation is the only invalidation mechanism. This is a deliberate trade-off to achieve non-expiring device connectivity.
+    \item \textbf{Device Clock Dependency:} Weak device clocks reduce seed entropy. Mitigation: hardware RNG provides primary entropy.
+    \item \textbf{No Certificate-Based Identity:} Devices cannot be validated by third parties using standard PKI. This is acceptable for closed IoT deployments where the server operator controls all devices.
+\end{enumerate}
+
+\section{Key Rotation Extension}
+\label{appendix:keyrotation}
+%=============================================================================
+
+\subsection{Overview}
+
+This appendix specifies an optional extension to \protocolname{} v1 that addresses the ``God Key'' critique, because of the concern that compromise of a server group private key allows decryption of all past and future communications for devices in that group.
+
+The Key Rotation Extension enables:
+\begin{enumerate}[nosep]
+    \item Server-initiated group key rotation in response to suspected compromise
+    \item Device-side secure storage of backup key material
+    \item Authenticated key rotation signaling that cannot be spoofed by attackers
+    \item Graceful transition without service interruption
+\end{enumerate}
+
+\begin{requirement}[Extension Status]
+This extension is \textbf{optional} for \protocolname{} v1 implementations. Devices that do not implement this extension continue to function normally but cannot participate in key rotation. This extension requires devices to have writable secure storage beyond the initial eFuse allocation.
+\end{requirement}
+
+\subsection{Threat Model for Key Rotation}
+
+The Key Rotation Extension addresses the following scenario:
+
+\begin{enumerate}[nosep]
+    \item Server group private key $d_G$ is compromised (theft, insider threat, or cryptographic break)
+    \item Operator detects or suspects compromise
+    \item Operator wishes to rotate to a new group keypair $(d_{G'}, Q_{G'})$ without physical access to devices
+    \item Attacker may attempt to:
+    \begin{itemize}[nosep]
+        \item Prevent devices from learning about key rotation
+        \item Trick devices into accepting attacker-controlled keys
+        \item Use compromised key to issue fraudulent rotation commands
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Prerequisites}
+
+\subsubsection{Device Hardware Requirements}
+
+Devices implementing this extension \must{} have:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+    \toprule
+    \textbf{Component} & \textbf{Requirement} \\
+    \midrule
+    Secure Storage & Writable secure element or encrypted flash region \\
+    Storage Capacity & Minimum 128 bytes for backup key material \\
+    Monotonic Counter & Hardware or software-protected counter \\
+    \bottomrule
+\end{tabular}
+\caption{Additional Hardware Requirements for Key Rotation}
+\end{table}
+
+\subsubsection{Rotation Authority Keypair}
+
+A separate \textit{Rotation Authority} keypair is established during device provisioning:
+
+\begin{itemize}[nosep]
+    \item \textbf{Rotation Authority Private Key} ($d_{RA}$): Stored offline in HSM, air-gapped, used only for signing rotation commands
+    \item \textbf{Rotation Authority Public Key} ($Q_{RA}$): Burned into device eFuse alongside the group public key
+\end{itemize}
+
+\begin{requirement}[Rotation Authority Separation]
+The Rotation Authority private key $d_{RA}$ \must{} be stored separately from the server group private key $d_G$, ideally in an offline HSM that is only accessed during key rotation ceremonies. Compromise of $d_G$ \mustnot{} imply compromise of $d_{RA}$.
+\end{requirement}
+
+\subsection{Key Rotation Protocol}
+
+\subsubsection{Provisioning Phase (Manufacturing)}
+
+During device manufacturing, the following are stored:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+    \toprule
+    \textbf{Material} & \textbf{Storage} & \textbf{Purpose} \\
+    \midrule
+    $Q_G$ (Group Public Key) & eFuse & Current encryption target \\
+    $Q_{RA}$ (Rotation Authority Public Key) & eFuse & Verify rotation commands \\
+    $d_D$ (Device Private Key) & eFuse & Device identity \\
+    Key Epoch Counter & Secure Storage & Track key generation (initially 0) \\
+    \bottomrule
+\end{tabular}
+\caption{Device Key Material at Provisioning}
+\end{table}
+
+\subsubsection{Rotation Command Structure}
+
+When key rotation is required, the Rotation Authority issues a signed command:
+
+\begin{figure}[h]
+\centering
+\begin{bytefield}[bitwidth=1.1em]{32}
+    \bitheader{0-31} \\
+    \bitbox{8}{Cmd} & \bitbox{24}{Reserved} \\
+    \bitbox{32}{New Key Epoch (4 bytes)} \\
+    \wordbox{2}{New Group Public Key $Q_{G'}$ (65 bytes, uncompressed)} \\
+    \bitbox{32}{Rotation Timestamp (8 bytes)} \\
+    \bitbox{32}{Expiry Timestamp (8 bytes)} \\
+    \wordbox{2}{Rotation Authority Signature (64 bytes, ECDSA P-256)} \\
+\end{bytefield}
+\caption{Key Rotation Command Structure}
+\label{fig:rotationcmd}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+    \toprule
+    \textbf{Field} & \textbf{Size} & \textbf{Description} \\
+    \midrule
+    Cmd & 1 byte & Command type: \texttt{0x01} = Rotate Key \\
+    New Key Epoch & 4 bytes & Monotonically increasing epoch number \\
+    New Group Public Key & 65 bytes & Replacement $Q_{G'}$ (uncompressed) \\
+    Rotation Timestamp & 8 bytes & Unix timestamp when rotation was issued \\
+    Expiry Timestamp & 8 bytes & Deadline for devices to complete rotation \\
+    RA Signature & 64 bytes & ECDSA signature over all preceding fields \\
+    \bottomrule
+\end{tabular}
+\caption{Key Rotation Command Fields}
+\end{table}
+
+\subsubsection{Rotation Command Delivery}
+
+The rotation command is delivered to devices through the existing \protocolname{} channel:
+
+\begin{enumerate}[nosep]
+    \item Server includes rotation command in response payload
+    \item Command is encrypted with the \textit{current} (potentially compromised) group key
+    \item Device decrypts and extracts rotation command
+    \item Security relies on the Rotation Authority signature, not the transport encryption
+\end{enumerate}
+
+\begin{requirement}[Signature-Based Security]
+The rotation command's authenticity is established by the Rotation Authority signature, not by the ECIES encryption. Even if an attacker has compromised the group private key and can encrypt arbitrary messages to devices, they cannot forge a valid rotation command without access to the Rotation Authority private key $d_{RA}$.
+\end{requirement}
+
+\subsubsection{Dual-Key Transition Period}
+
+To ensure continuity during rotation, devices support a transition period:
+
+\begin{enumerate}[nosep]
+    \item Upon receiving valid rotation command, device stores $Q_{G'}$ but retains $Q_G$
+    \item Device attempts communication with $Q_{G'}$ first
+    \item If server rejects (e.g., new key not yet active), device falls back to $Q_G$
+    \item After successful communication with $Q_{G'}$, device may discard $Q_G$
+    \item Server signals completion of rotation via acknowledgment in response
+\end{enumerate}
+
+\begin{requirement}[Transition Window]
+Devices \should{} maintain both old and new group public keys for a configurable transition window (default: 7 days) to handle network partitions and delayed rotation propagation.
+\end{requirement}
+
+\subsection{Server-Side Rotation Procedure}
+
+\subsubsection{Rotation Ceremony}
+
+The operator generates a new group keypair in the HSM, signs the rotation command with the offline RA key, and distributes it to devices via response payloads.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    node distance=2.5cm,
+    state/.style={draw, rectangle, rounded corners, minimum width=2.8cm, minimum height=1.2cm, align=center, fill=gray!10},
+    arrow/.style={->, thick, >=stealth},
+    label/.style={font=\footnotesize, align=center, fill=white, inner sep=2pt}
+]
+
+% States in a square layout
+\node[state] (normal) at (0, 0) {Normal\\Operation};
+\node[state] (rotating) at (5, 0) {Rotation\\In Progress};
+\node[state] (dualkey) at (5, -3) {Dual-Key\\Active};
+\node[state] (complete) at (0, -3) {Rotation\\Complete};
+
+% Transitions
+\draw[arrow] (normal) -- node[label, above] {Compromise detected} (rotating);
+\draw[arrow] (rotating) -- node[label, right] {Command signed\\and distributed} (dualkey);
+\draw[arrow] (dualkey) -- node[label, below] {Transition window expires} (complete);
+\draw[arrow] (complete) -- node[label, left] {Old key\\decommissioned} (normal);
+
+\end{tikzpicture}
+\caption{Server Key Rotation State Machine}
+\label{fig:rotationstate}
+\end{figure}
+
+\subsection{Security Analysis}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+    \toprule
+    \textbf{Attack} & \textbf{Mitigation} & \textbf{Residual Risk} \\
+    \midrule
+    Forge rotation command & RA signature verification & RA key compromise \\
+    Replay old rotation & Monotonic epoch counter & Counter rollback (hardware) \\
+    Block rotation delivery & Multiple delivery attempts & Persistent network control \\
+    Downgrade to old key & Epoch only increases & None \\
+    MITM during rotation & Signature covers new key & None \\
+    \bottomrule
+\end{tabular}
+\caption{Key Rotation Attack Resistance}
+\end{table}
+
+\subsubsection{Limitations}
+
+\begin{enumerate}[nosep]
+    \item \textbf{No Forward Secrecy Recovery:} Rotation protects future communications but cannot protect messages encrypted before rotation with the compromised key
+    \item \textbf{Rotation Authority as Single Point:} The RA keypair becomes a high-value target; offline storage and ceremony procedures are critical
+    \item \textbf{Network Dependency:} Devices must receive the rotation command; permanently offline devices cannot rotate
+    \item \textbf{Storage Requirements:} Devices need writable secure storage beyond eFuse, which may not be available on all hardware
+\end{enumerate}
+
+% \subsubsection{Comparison with Static Keys}
+
+% \begin{table}[h]
+% \centering
+% \begin{tabular}{lcc}
+%     \toprule
+%     \textbf{Property} & \textbf{Static Keys (Base)} & \textbf{With Rotation Extension} \\
+%     \midrule
+%     Key compromise scope & All past + future & All past + future until rotation \\
+%     Recovery from compromise & Device replacement & Remote key rotation \\
+%     Hardware requirements & eFuse only & eFuse + secure storage \\
+%     Operational complexity & Low & Medium \\
+%     Offline device handling & N/A & Cannot rotate \\
+%     \bottomrule
+% \end{tabular}
+% \caption{Static Keys vs. Key Rotation Extension}
+% \end{table}
+
+
+%=============================================================================
+\addcontentsline{toc}{section}{References}
+\begin{thebibliography}{9}
+%=============================================================================
+
+\bibitem{letsencrypt2025}
+M. McPherrin, ``Decreasing Certificate Lifetimes to 45 Days,'' \textit{Let's Encrypt Blog}, December 2025. [Online]. Available: \url{https://letsencrypt.org/2025/12/02/from-90-to-45}
+
+\bibitem{dong2023behind}
+H. Dong, H. Shu, V. Prakash, Y. Zhang, M. T. Paracha, D. Choffnes, S. Torres-Arias, D. Y. Huang, and Y. Sun, ``Behind the Scenes: Uncovering TLS and Server Certificate Practice of IoT Device Vendors in the Wild,'' in \textit{Proceedings of the 2023 ACM Internet Measurement Conference (IMC '23)}, pp. 457--477, 2023. DOI: \url{https://doi.org/10.1145/3618257.3624815}
+
+\bibitem{nistir8547}
+National Institute of Standards and Technology, ``Transition to Post-Quantum Cryptography Standards,'' \textit{NIST Internal Report NIST IR 8547 (Initial Public Draft)}, 2024. [Online]. Available: \url{https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf}
+
+% \bibitem{rfc7250}
+% P. Wouters, H. Tschofenig, J. Gilmore, S. Weiler, and T. Kivinen, ``Using Raw Public Keys in Transport Layer Security (TLS) and Datagram Transport Layer Security (DTLS),'' \textit{RFC 7250}, Internet Engineering Task Force, June 2014. [Online]. Available: \url{https://www.rfc-editor.org/rfc/rfc7250}
+
+% \bibitem{rfc8613}
+% G. Selander, J. Mattsson, F. Palombini, and L. Seitz, ``Object Security for Constrained RESTful Environments (OSCORE),'' \textit{RFC 8613}, Internet Engineering Task Force, July 2019. [Online]. Available: \url{https://www.rfc-editor.org/rfc/rfc8613}
+
+% \bibitem{rfc7252}
+% Z. Shelby, K. Hartke, and C. Bormann, ``The Constrained Application Protocol (CoAP),'' \textit{RFC 7252}, Internet Engineering Task Force, June 2014. [Online]. Available: \url{https://www.rfc-editor.org/rfc/rfc7252}
+
+% Microsoft Teams outage - CNET
+\bibitem{cnet2020teams}
+I. Sherr,
+``Microsoft Teams outage due to expired certificate, company says,''
+\emph{CNET}, Feb. 3, 2020.
+[Online]. Available: \url{https://www.cnet.com/tech/mobile/microsoft-teams-outage-due-to-expired-certificate-company-says/}
+
+% ThousandEyes analysis of expired TLS certificates
+\bibitem{thousandeyes2020}
+A. Kesavan,
+``Impacts of an expired TLS certificate,''
+\emph{ThousandEyes Blog}, Aug. 2020.
+[Online]. Available: \url{https://www.thousandeyes.com/blog/impacts-expired-tls-certificate}
+
+% DNSimple analysis of Sectigo root expiration
+\bibitem{dnsimple2020}
+S. Carletti,
+``Sectigo root certificate expiration issue,''
+\emph{DNSimple Blog}, Jun. 12, 2020.
+[Online]. Available: \url{https://blog.dnsimple.com/2020/06/sectigo-expired-root-certificate/}
+
+% FIPS 203 - ML-KEM (Module-Lattice-Based Key-Encapsulation Mechanism)
+\bibitem{nist2024fips203}
+National Institute of Standards and Technology,
+``Module-lattice-based key-encapsulation mechanism standard,''
+Federal Information Processing Standards Publication (FIPS) 203,
+Aug. 2024.
+\doi{10.6028/NIST.FIPS.203}
+
+% FIPS 204 - ML-DSA (Module-Lattice-Based Digital Signature)
+\bibitem{nist2024fips204}
+National Institute of Standards and Technology,
+``Module-lattice-based digital signature standard,''
+Federal Information Processing Standards Publication (FIPS) 204,
+Aug. 2024.
+\doi{10.6028/NIST.FIPS.204}
+
+% FIPS 205 - SLH-DSA (Stateless Hash-Based Digital Signature)
+\bibitem{nist2024fips205}
+National Institute of Standards and Technology,
+``Stateless hash-based digital signature standard,''
+Federal Information Processing Standards Publication (FIPS) 205,
+Aug. 2024.
+\doi{10.6028/NIST.FIPS.205}
+
+\end{thebibliography}
+
+%=============================================================================
+% \section{Future Considerations}
+% %=============================================================================
+
+% The following features are candidates for protocol version 2:
+
+% \begin{enumerate}[nosep]
+%     \item \textbf{Firmware Update Authentication:} Signed firmware images with version rollback protection
+%     \item \textbf{Bidirectional Communication:} Server-to-device encrypted commands
+%     \item \textbf{Message Acknowledgment:} Reliable delivery with sequence numbers
+%     \item \textbf{Key Rotation:} Optional key update mechanism
+%     \item \textbf{Group Key Refresh:} Forward secrecy for group keys via periodic rotation
+%     \item \textbf{Message Ordering:} Sequence numbers for ordered delivery
+%     \item \textbf{Compression:} Optional payload compression
+%     \item \textbf{Post-Quantum Cryptography Migration:} Transition to NIST-standardized PQC algorithms optimized for embedded.
+%     % \begin{itemize}[nosep]
+%     %     \item Replace ECDH/ECIES with ML-KEM (CRYSTALS-Kyber, FIPS 203) for key encapsulation
+%     %     \item Replace ECDSA signatures with ML-DSA (CRYSTALS-Dilithium, FIPS 204) for device authentication
+%     %     \item Consider SLH-DSA (SPHINCS+, FIPS 205) as alternative signature scheme for long-term deployments
+%     %     \item Support hybrid classical/PQC modes during transition period
+%     % \end{itemize}
+% \end{enumerate}
+
+% %=============================================================================
+% \appendix
+
+
+\end{document}
